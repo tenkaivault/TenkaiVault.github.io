@@ -66,7 +66,9 @@ import { MANGAS } from './data/mangas.js';
 import {
   buildSeriesGroupFromCatalogItem,
   findMatchingSeriesGroup,
+  getEquivalentSaveIds,
   mergeCatalogWithSeriesGroups,
+  resolveSeriesGroupByKey,
 } from './lib/catalogAdapter';
 import {
   groupCatalogBySeries,
@@ -181,14 +183,22 @@ function parseHashRoute(): {
     return { view: 'auth', authMode };
   }
 
+  const safeDecode = (raw: string): string => {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  };
+
   if (rawHash.startsWith('#/buscar/')) {
-    const q = decodeURIComponent(rawHash.slice('#/buscar/'.length)).trim();
+    const q = safeDecode(rawHash.slice('#/buscar/'.length)).trim();
     return q ? { view: 'search', query: q } : { view: 'home' };
   }
 
   if (rawHash.startsWith('#/manga/')) {
     const [pathPart, qs] = rawHash.slice('#/manga/'.length).split('?');
-    const seriesKey = decodeURIComponent(pathPart || '').trim();
+    const seriesKey = safeDecode(pathPart || '').trim();
     let vol: number | null = null;
     if (qs) {
       const params = new URLSearchParams(qs);
@@ -611,17 +621,7 @@ export function App() {
 
   // Sincronización inicial con hash URL
   const findSeriesBySlugOrId = useCallback(
-    (key: string): SeriesGroup | null => {
-      const cleanKey = normalizeText(key);
-      return (
-        allSeriesGroups.find(
-          (g) =>
-            g.seriesId === key ||
-            normalizeText(g.seriesId) === cleanKey ||
-            normalizeText(g.seriesTitle) === cleanKey
-        ) || null
-      );
-    },
+    (key: string) => resolveSeriesGroupByKey(key, allSeriesGroups),
     [allSeriesGroups]
   );
 
@@ -648,17 +648,37 @@ export function App() {
       }
 
       if (parsed.view === 'detail' && parsed.seriesKey) {
-        const matched = findSeriesBySlugOrId(parsed.seriesKey);
-        if (matched) {
+        const resolved = findSeriesBySlugOrId(parsed.seriesKey);
+        if (resolved) {
+          const { series: matched, volumeNumber: volFromKey, editionName: edFromKey } = resolved;
+          const resolvedVol =
+            parsed.vol ?? volFromKey ?? matched.editions[0]?.items[0]?.volumeNumber ?? 1;
           routeSyncCounterRef.current += 1;
           setDetailState({
             series: matched,
-            initialEditionName: matched.editions[0]?.editionName || null,
-            initialVolumeNumber: parsed.vol ?? 1,
-            requestedVolume: parsed.vol ?? null,
+            initialEditionName: edFromKey || matched.editions[0]?.editionName || null,
+            initialVolumeNumber: resolvedVol,
+            requestedVolume: parsed.vol ?? volFromKey ?? null,
             routeSyncId: routeSyncCounterRef.current,
             cameFromResults: Boolean(submittedSearchRef.current),
           });
+          return;
+        }
+
+        // Si el slug no coincide con ninguna serie local, evitar dejar la vista anterior colgada
+        setDetailState(null);
+        const fallbackQuery = parsed.seriesKey
+          .replace(/^ext-/i, '')
+          .replace(/-vol-\d+$/i, '')
+          .replace(/[-_]+/g, ' ')
+          .trim();
+        if (fallbackQuery && !/^catalog \d+$/i.test(fallbackQuery)) {
+          setSearchQuery(fallbackQuery);
+          setSubmittedSearch(fallbackQuery);
+        } else {
+          setSubmittedSearch('');
+          setSearchQuery('');
+          navigateHash('#', 'replace');
         }
         return;
       }
@@ -770,16 +790,15 @@ export function App() {
 
   const handleSelectMangaItem = useCallback(
     (manga: MangaItem) => {
-      const targetSeries =
-        allSeriesGroups.find((g) => g.seriesId === manga.seriesId) ||
-        allSeriesGroups.find(
-          (g) => normalizeText(g.seriesTitle) === normalizeText(manga.seriesTitle)
-        );
-      if (targetSeries) {
-        handleOpenSeriesDetail(targetSeries, {
-          initialEditionName: manga.editionName,
-          initialVolumeNumber: manga.volumeNumber,
-          requestedVolume: manga.volumeNumber,
+      const resolved =
+        resolveSeriesGroupByKey(manga.seriesId, allSeriesGroups) ||
+        resolveSeriesGroupByKey(manga.id, allSeriesGroups) ||
+        resolveSeriesGroupByKey(manga.seriesTitle, allSeriesGroups);
+      if (resolved) {
+        handleOpenSeriesDetail(resolved.series, {
+          initialEditionName: manga.editionName || resolved.editionName,
+          initialVolumeNumber: manga.volumeNumber ?? resolved.volumeNumber ?? 1,
+          requestedVolume: manga.volumeNumber ?? resolved.volumeNumber ?? null,
         });
         return;
       }
@@ -964,6 +983,7 @@ export function App() {
     async (payload: {
       mangaId: string;
       legacySeriesId?: string;
+      legacySeriesIds?: string[];
       mangaTitle: string;
       coverUrl: string;
     }) => {
@@ -973,11 +993,16 @@ export function App() {
         return;
       }
 
-      const matchedExisting =
-        savedRecords.find((r) => r.manga_id === payload.mangaId) ||
-        (payload.legacySeriesId
-          ? savedRecords.find((r) => r.manga_id === payload.legacySeriesId)
-          : undefined);
+      const candidateIds = Array.from(
+        new Set(
+          [
+            payload.mangaId,
+            ...(payload.legacySeriesId ? [payload.legacySeriesId] : []),
+            ...(payload.legacySeriesIds || []),
+          ].filter(Boolean)
+        )
+      );
+      const matchedExisting = savedRecords.find((r) => candidateIds.includes(r.manga_id));
       const targetRemoveId = matchedExisting?.manga_id || null;
 
       console.debug('[Tenkai Vault][UI] handleToggleSaveRecord:', {
@@ -1057,25 +1082,51 @@ export function App() {
 
   const handleToggleSaveCatalog = useCallback(
     (item: CatalogMangaItem, coverUrl: string) => {
+      const legacyIds = getEquivalentSaveIds(`catalog-${item.id}`, 1);
+      const canonical = findMatchingSeriesGroup(item, allSeriesGroups);
+      if (canonical) {
+        for (const extra of getEquivalentSaveIds(canonical.seriesId, 1)) {
+          legacyIds.push(extra);
+        }
+        for (const vol1Item of canonical.items) {
+          if (vol1Item.volumeNumber === 1) {
+            legacyIds.push(vol1Item.id);
+          }
+        }
+      }
       void handleToggleSaveRecord({
         mangaId: `catalog-${item.id}`,
+        legacySeriesIds: legacyIds,
         mangaTitle: item.title,
         coverUrl: coverUrl || liveCatalogCovers[item.id] || '',
       });
     },
-    [handleToggleSaveRecord, liveCatalogCovers]
+    [allSeriesGroups, handleToggleSaveRecord, liveCatalogCovers]
   );
 
   const handleToggleSaveMangaItem = useCallback(
     (manga: MangaItem) => {
+      const legacyIds = getEquivalentSaveIds(manga.seriesId, manga.volumeNumber);
+      const resolved = resolveSeriesGroupByKey(manga.seriesId, allSeriesGroups);
+      if (resolved) {
+        for (const extra of getEquivalentSaveIds(resolved.series.seriesId, manga.volumeNumber)) {
+          legacyIds.push(extra);
+        }
+        for (const item of resolved.series.items) {
+          if (item.volumeNumber === manga.volumeNumber) {
+            legacyIds.push(item.id);
+          }
+        }
+      }
       void handleToggleSaveRecord({
         mangaId: manga.id,
         legacySeriesId: manga.volumeNumber === 1 ? manga.seriesId : undefined,
+        legacySeriesIds: legacyIds,
         mangaTitle: manga.title,
         coverUrl: manga.cover || liveCovers[manga.malId] || '',
       });
     },
-    [handleToggleSaveRecord, liveCovers]
+    [allSeriesGroups, handleToggleSaveRecord, liveCovers]
   );
 
   const handleToggleSaveExternalManga = useCallback(

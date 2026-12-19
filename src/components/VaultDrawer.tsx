@@ -172,16 +172,20 @@ export function VaultDrawer({
       const fallbackSeriesMangaMatch =
         catalogMatch || (MANGAS.find((m) => m.seriesId === baseId) as MangaItem | undefined);
 
-      const catalogIdMatch = record.manga_id.match(/^catalog-(\d+)(?:-vol-(\d+))?$/);
+      const catalogIdMatch = record.manga_id.match(
+        /^catalog-(\d+)(?:-(?:vol-)?(\d+)|-pack-(\d+))?$/i
+      );
       const catalog50Match = catalogIdMatch
         ? MANGA_CATALOG.find((c) => String(c.id) === catalogIdMatch[1])
         : undefined;
 
-      const volFromIdMatch = record.manga_id.match(/-vol-(\d+)$/);
+      const volFromIdMatch = record.manga_id.match(/-vol-(\d+)$/i);
+      const volFromCatalogSuffix = catalogIdMatch?.[2] ? Number(catalogIdMatch[2]) : null;
       const volFromTitleMatch = record.manga_title.match(/(?:Tomo|Vol\.?)\s*#?(\d+)/i);
       const volumeNumber: number | null = volFromIdMatch
         ? Number(volFromIdMatch[1])
-        : catalogMatch?.volumeNumber ??
+        : volFromCatalogSuffix ??
+          catalogMatch?.volumeNumber ??
           (volFromTitleMatch ? Number(volFromTitleMatch[1]) : catalog50Match ? 1 : null);
 
       const strippedTitle = record.manga_title

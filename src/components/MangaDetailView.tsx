@@ -37,6 +37,7 @@ import {
   removeStockAlert,
   saveStockAlert,
 } from '../lib/supabase.js';
+import { getCatalogIdForSeriesId, getEquivalentSaveIds } from '../lib/catalogAdapter';
 import { SeriesGroup } from '../lib/mangaSearch';
 import {
   MangaItem,
@@ -979,12 +980,21 @@ export function MangaDetailView({
     ? calculatePriceDrop(bestLivePrice.price, bestLivePrice.previous_price)
     : { hasDrop: false, discountPct: 0 };
   const currentSaveId = computedSaveId;
-  const isSaved =
-    savedIds.includes(currentSaveId) ||
-    (effectiveVolumeNumber === 1 && savedIds.includes(series.seriesId));
-  const catalogNumericId = series.seriesId.startsWith('catalog-')
-    ? Number(series.seriesId.replace('catalog-', ''))
-    : 0;
+  const equivalentSaveIds = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          currentSaveId,
+          ...(exactEditionItem && exactEditionItem.volumeNumber === effectiveVolumeNumber
+            ? [exactEditionItem.id]
+            : []),
+          ...getEquivalentSaveIds(series.seriesId, effectiveVolumeNumber),
+        ])
+      ),
+    [currentSaveId, exactEditionItem, series.seriesId, effectiveVolumeNumber]
+  );
+  const isSaved = equivalentSaveIds.some((id) => savedIds.includes(id));
+  const catalogNumericId = getCatalogIdForSeriesId(series.seriesId) || 0;
   const catalogBatchCover = catalogNumericId
     ? liveCatalogCovers[catalogNumericId] || ''
     : '';

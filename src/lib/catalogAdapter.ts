@@ -5,8 +5,9 @@ import {
   MANGA_CATALOG,
 } from '../data/mangaCatalog';
 import { SERIES_ALIASES } from '../data/mangas.js';
+import { resolveCanonicalCatalogSeriesId } from '../data/editorialBaselinePrices';
 import { getCachedCatalogBookCover } from '../services/coverService';
-import { buildVolumePurchaseLinks } from '../services/priceService';
+import { buildVolumePurchaseLinks, getSeriesTitleSlug } from '../services/priceService';
 import { Genre, MangaItem, RegionCode, StoreOffer } from '../types/manga';
 import { normalizeText, SeriesGroup } from './mangaSearch';
 
@@ -126,6 +127,183 @@ export function findMatchingSeriesGroup(
       if (groupTitles.some((gt) => gt === cleanV)) {
         return group;
       }
+    }
+  }
+
+  return null;
+}
+
+const CATALOG_ID_PATTERN = /^catalog-(\d+)(?:-(?:vol-)?(\d+)|-pack-(\d+))?$/i;
+const VOLUME_SUFFIX_PATTERN = /-vol-(\d+)$/i;
+
+/**
+ * Obtiene el ID numérico de MANGA_CATALOG asociado a un seriesId (sea `catalog-1` o `one-piece`).
+ */
+export function getCatalogIdForSeriesId(seriesId: string): number | null {
+  const raw = (seriesId || '').trim();
+  if (!raw) return null;
+
+  const directMatch = raw.match(CATALOG_ID_PATTERN);
+  if (directMatch) {
+    return Number(directMatch[1]);
+  }
+
+  const baseId = raw.replace(VOLUME_SUFFIX_PATTERN, '').replace(/-\d+$/, '');
+  const matchedCatalog = MANGA_CATALOG.find((item) => {
+    const canonical = resolveCanonicalCatalogSeriesId(item.id);
+    return canonical === raw || canonical === baseId;
+  });
+  return matchedCatalog ? matchedCatalog.id : null;
+}
+
+/**
+ * Devuelve todos los IDs de guardado equivalentes para una serie y tomo
+ * (por ejemplo `one-piece`, `catalog-1`, `catalog-1-vol-1`, `one-piece-vol-1`).
+ */
+export function getEquivalentSaveIds(seriesId: string, volumeNumber = 1): string[] {
+  const cleanId = (seriesId || '').trim();
+  if (!cleanId) return [];
+
+  const vol = Number.isFinite(volumeNumber) && volumeNumber >= 0 ? volumeNumber : 1;
+  const ids = new Set<string>();
+  const baseSeriesId = cleanId.replace(VOLUME_SUFFIX_PATTERN, '');
+
+  const pushSeriesVariants = (id: string) => {
+    if (!id) return;
+    if (vol === 1) {
+      ids.add(id);
+    }
+    ids.add(`${id}-vol-${vol}`);
+    ids.add(`${id}-${vol}`);
+  };
+
+  pushSeriesVariants(baseSeriesId);
+
+  const catalogId = getCatalogIdForSeriesId(baseSeriesId);
+  if (catalogId !== null) {
+    pushSeriesVariants(`catalog-${catalogId}`);
+    const canonical = resolveCanonicalCatalogSeriesId(catalogId);
+    if (canonical && canonical !== baseSeriesId) {
+      pushSeriesVariants(canonical);
+    }
+  }
+
+  return Array.from(ids);
+}
+
+/**
+ * Resuelve cualquier ID guardado, slug, alias o ID con sufijo de tomo (`catalog-1`, `catalog-1-vol-3`,
+ * `one-piece`, `op-planeta-1`, `one-piece-3`, etc.) hacia su SeriesGroup correspondiente.
+ */
+export function resolveSeriesGroupByKey(
+  rawKey: string,
+  seriesGroups: SeriesGroup[]
+): { series: SeriesGroup; volumeNumber: number | null; editionName: string | null } | null {
+  const key = (rawKey || '').trim();
+  if (!key) return null;
+
+  const matchSingleKey = (
+    candidate: string
+  ): { series: SeriesGroup; volumeNumber: number | null; editionName: string | null } | null => {
+    const cleanKey = normalizeText(candidate);
+    const keySlug = getSeriesTitleSlug(candidate);
+
+    // 1. Coincidencia exacta por seriesId
+    const exactIdMatch = seriesGroups.find(
+      (g) => g.seriesId === candidate || normalizeText(g.seriesId) === cleanKey
+    );
+    if (exactIdMatch) {
+      return { series: exactIdMatch, volumeNumber: null, editionName: null };
+    }
+
+    // 2. Coincidencia exacta por ID de tomo/edición dentro de items
+    for (const group of seriesGroups) {
+      const itemMatch = group.items.find(
+        (it) => it.id === candidate || normalizeText(it.id) === cleanKey
+      );
+      if (itemMatch) {
+        return {
+          series: group,
+          volumeNumber: itemMatch.volumeNumber ?? null,
+          editionName: itemMatch.editionName || null,
+        };
+      }
+    }
+
+    // 3. Coincidencia por formato `catalog-<id>(-vol-<n>|-<n>|-pack-<p>)?`
+    const catMatch = candidate.match(CATALOG_ID_PATTERN);
+    if (catMatch) {
+      const catId = Number(catMatch[1]);
+      const volFromCat = catMatch[2] ? Number(catMatch[2]) : null;
+      const canonicalSeriesId = resolveCanonicalCatalogSeriesId(catId);
+      const canonicalGroup = seriesGroups.find((g) => g.seriesId === canonicalSeriesId);
+      if (canonicalGroup) {
+        return { series: canonicalGroup, volumeNumber: volFromCat, editionName: null };
+      }
+
+      const catItem = MANGA_CATALOG.find((c) => c.id === catId);
+      if (catItem) {
+        const matchedOrBuilt =
+          findMatchingSeriesGroup(catItem, seriesGroups) || buildSeriesGroupFromCatalogItem(catItem);
+        return { series: matchedOrBuilt, volumeNumber: volFromCat, editionName: null };
+      }
+    }
+
+    // 4. Coincidencia por slug de título o seriesId
+    if (keySlug) {
+      const slugMatch = seriesGroups.find(
+        (g) =>
+          getSeriesTitleSlug(g.seriesTitle) === keySlug ||
+          getSeriesTitleSlug(g.seriesId) === keySlug
+      );
+      if (slugMatch) {
+        return { series: slugMatch, volumeNumber: null, editionName: null };
+      }
+    }
+
+    // 5. Coincidencia por título normalizado o alias
+    const titleOrAliasMatch = seriesGroups.find((g) => {
+      if (normalizeText(g.seriesTitle) === cleanKey) return true;
+      return g.aliases.some(
+        (alias) =>
+          normalizeText(alias) === cleanKey ||
+          (keySlug && getSeriesTitleSlug(alias) === keySlug)
+      );
+    });
+    if (titleOrAliasMatch) {
+      return { series: titleOrAliasMatch, volumeNumber: null, editionName: null };
+    }
+
+    return null;
+  };
+
+  // Intento directo
+  const direct = matchSingleKey(key);
+  if (direct) return direct;
+
+  // Intento quitando sufijo `-vol-<n>`
+  const volSuffixMatch = key.match(VOLUME_SUFFIX_PATTERN);
+  if (volSuffixMatch) {
+    const base = key.replace(VOLUME_SUFFIX_PATTERN, '');
+    const resolved = matchSingleKey(base);
+    if (resolved) {
+      return {
+        ...resolved,
+        volumeNumber: resolved.volumeNumber ?? Number(volSuffixMatch[1]),
+      };
+    }
+  }
+
+  // Intento quitando sufijo numérico `-<n>` (ej. `one-piece-3` o `catalog-92-2`)
+  const numSuffixMatch = key.match(/-(\d+)$/);
+  if (numSuffixMatch && !/^catalog-\d+$/i.test(key)) {
+    const base = key.replace(/-\d+$/, '');
+    const resolved = matchSingleKey(base);
+    if (resolved) {
+      return {
+        ...resolved,
+        volumeNumber: resolved.volumeNumber ?? Number(numSuffixMatch[1]),
+      };
     }
   }
 

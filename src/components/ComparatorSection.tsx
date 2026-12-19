@@ -52,7 +52,7 @@ import {
   SPECIAL_STORE_META,
   SPECIAL_STORE_ORDER,
 } from '../data/specialCatalog';
-import { getCatalogSearchAliases } from '../lib/catalogAdapter';
+import { getCatalogSearchAliases, getEquivalentSaveIds } from '../lib/catalogAdapter';
 import { scoreCatalogKeywordMatch } from '../lib/mangaSearch';
 
 export type SortOption = 'discount' | 'popularity' | 'price';
@@ -1310,7 +1310,9 @@ export function ComparatorSection({
                 item={item}
                 index={idx}
                 region={region}
-                isSaved={savedIds.includes(`catalog-${item.id}`)}
+                isSaved={getEquivalentSaveIds(`catalog-${item.id}`, 1).some((id) =>
+                  savedIds.includes(id)
+                )}
                 batchCoverUrl={liveCatalogCovers[item.id] || null}
                 onToggleSave={onToggleSaveCatalog}
                 onSelectCatalogManga={onSelectCatalogManga}
