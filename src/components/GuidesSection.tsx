@@ -12,7 +12,7 @@ export function GuidesSection({ onSelectGuide }: GuidesSectionProps) {
   return (
     <section
       id="guias"
-      className="relative mx-auto max-w-7xl border-t border-white/10 px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20"
+      className="cv-auto relative mx-auto max-w-7xl border-t border-white/10 px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20"
     >
       <div className="mb-8 max-w-2xl sm:mb-10">
         <p className="text-xs font-semibold uppercase tracking-widest text-violet-400">

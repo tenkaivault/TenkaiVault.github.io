@@ -47,6 +47,10 @@
   }
 }
 
+.marquee-row {
+  contain: layout style;
+}
+
 .animate-marquee-left {
   display: flex;
   width: max-content;
@@ -61,6 +65,25 @@
   will-change: transform;
 }
 
+@keyframes tenkai-badge-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+.animate-badge-pulse {
+  animation: tenkai-badge-pulse 2.8s ease-in-out infinite;
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 560px;
+}
+
 @media (hover: hover) {
   .marquee-row:hover .animate-marquee-left,
   .marquee-row:hover .animate-marquee-right,
@@ -72,7 +95,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-marquee-left,
-  .animate-marquee-right {
+  .animate-marquee-right,
+  .animate-badge-pulse {
     animation: none;
   }
 }

@@ -95,7 +95,7 @@ export function Footer({
   };
 
   return (
-    <footer className="relative overflow-hidden border-t border-white/10 bg-[#09090F] text-white">
+    <footer className="cv-auto relative overflow-hidden border-t border-white/10 bg-[#09090F] text-white">
       <CornerGridPattern position="top-left" />
       <CornerGridPattern position="bottom-right" />
 
@@ -135,8 +135,12 @@ export function Footer({
           <div className="max-w-md">
             <div className="flex items-center gap-3">
               <img
-                src="/assets/aistudio/logo_tenkai_vault_png_7c621237.png"
+                src="/assets/logo-tenkai-sm.webp"
                 alt="Logo Tenkai Vault"
+                width={118}
+                height={128}
+                loading="lazy"
+                decoding="async"
                 className="h-10 w-auto shrink-0 object-contain bg-transparent"
               />
               <span className="font-display text-2xl font-extrabold tracking-wide text-white">

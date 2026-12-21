@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { CoverLoadPhase } from '../hooks/useCoverLoader';
 import { MangaItem } from '../types/manga';
 import { ImageWithFallback } from './ImageWithFallback';
@@ -130,16 +129,13 @@ export function MangaCoverArt({
         className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 bg-gradient-to-r from-black/45 via-white/10 to-transparent"
       />
 
-      {/* Insignia animada superior */}
+      {/* Insignia animada superior (CSS GPU sin bucle JS) */}
       {showBadge && (
-        <motion.span
-          initial={{ opacity: 0.9, scale: 0.96 }}
-          animate={{ opacity: 1, scale: [1, 1.04, 1] }}
-          transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
-          className={`absolute left-2 top-2 z-10 rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-wide backdrop-blur-md whitespace-nowrap sm:left-2.5 sm:top-2.5 sm:text-[11px] ${badgeTone}`}
+        <span
+          className={`animate-badge-pulse absolute left-2 top-2 z-10 rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-wide backdrop-blur-md whitespace-nowrap sm:left-2.5 sm:top-2.5 sm:text-[11px] ${badgeTone}`}
         >
           {manga.badge}
-        </motion.span>
+        </span>
       )}
 
       {showTitleOverlay && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { CatalogMangaItem, MANGA_CATALOG } from '../data/mangaCatalog';
 import {
@@ -202,76 +202,68 @@ function getMarqueeEditorialPhrase(entry: MarqueePoolEntry): string {
 
 interface HeroMarqueeCardProps {
   entry: MarqueePoolEntry;
-  liveCovers: Record<number, string>;
-  liveCatalogCovers?: Record<number, string>;
+  propCoverUrl: string | null;
   tiltDirection: 'left' | 'right';
   priority?: boolean;
+  isDuplicate?: boolean;
   onSelectManga: (manga: MangaItem) => void;
   onSelectCatalogItem?: (item: CatalogMangaItem) => void;
   onQuickSearch: (queryText: string) => void;
 }
 
-function HeroMarqueeCard({
+const HeroMarqueeCard = memo(function HeroMarqueeCard({
   entry,
-  liveCovers,
-  liveCatalogCovers = {},
+  propCoverUrl,
   tiltDirection,
   priority = false,
+  isDuplicate = false,
   onSelectManga,
   onSelectCatalogItem,
   onQuickSearch,
 }: HeroMarqueeCardProps) {
   const initialSrc = (() => {
+    if (propCoverUrl) return propCoverUrl;
     if (entry.kind === 'local') {
-      const live = liveCovers[entry.manga.malId];
-      if (live) return live;
       if (entry.catalogMatch) {
-        const batchOrCached =
-          liveCatalogCovers[entry.catalogMatch.id] ||
-          getCachedCatalogBookCover(entry.catalogMatch.id);
-        if (batchOrCached) return batchOrCached;
+        const cached = getCachedCatalogBookCover(entry.catalogMatch.id);
+        if (cached) return cached;
       }
       if (entry.manga.cover) return entry.manga.cover;
       return null;
     }
-    return (
-      liveCatalogCovers[entry.catalogItem.id] ||
-      getCachedCatalogBookCover(entry.catalogItem.id) ||
-      null
-    );
+    return getCachedCatalogBookCover(entry.catalogItem.id) || null;
   })();
 
   const [resolvedCover, setResolvedCover] = useState<string | null>(initialSrc);
-  const [fetchingCatalogCover, setFetchingCatalogCover] = useState<boolean>(() => !initialSrc);
+  const [fetchingCatalogCover, setFetchingCatalogCover] = useState<boolean>(
+    () => !initialSrc && !isDuplicate
+  );
 
   useEffect(() => {
-    if (entry.kind === 'local') {
-      const live = liveCovers[entry.manga.malId];
-      if (live) {
-        setResolvedCover(live);
-        return;
-      }
-      if (entry.manga.cover) {
-        setResolvedCover(entry.manga.cover);
-        return;
-      }
+    if (propCoverUrl) {
+      setResolvedCover(propCoverUrl);
+      setFetchingCatalogCover(false);
+      return;
+    }
+    if (entry.kind === 'local' && entry.manga.cover) {
+      setResolvedCover(entry.manga.cover);
+      setFetchingCatalogCover(false);
+      return;
     }
 
     const catalogSource =
       entry.kind === 'catalog' ? entry.catalogItem : entry.catalogMatch;
     if (!catalogSource) return;
 
-    const batchHit = liveCatalogCovers[catalogSource.id];
-    if (batchHit) {
-      setResolvedCover(batchHit);
-      return;
-    }
-
     const cached = getCachedCatalogBookCover(catalogSource.id);
     if (cached) {
       setResolvedCover(cached);
+      setFetchingCatalogCover(false);
       return;
     }
+
+    // Evitar peticiones duplicadas para las copias visuales del carrusel infinito
+    if (isDuplicate) return;
 
     const controller = new AbortController();
     setFetchingCatalogCover(true);
@@ -291,7 +283,7 @@ function HeroMarqueeCard({
       });
 
     return () => controller.abort();
-  }, [entry, liveCovers, liveCatalogCovers]);
+  }, [entry, propCoverUrl, isDuplicate]);
 
   const { surfaceRef, glareRef, tiltHandlers } = useSubtle3DTilt({
     maxTiltDeg: 5,
@@ -318,24 +310,25 @@ function HeroMarqueeCard({
   return (
     <button
       type="button"
+      tabIndex={isDuplicate ? -1 : undefined}
+      aria-hidden={isDuplicate ? true : undefined}
       onClick={handleClick}
       {...tiltHandlers}
       className={`group relative flex w-[96px] shrink-0 flex-col rounded-xl text-left transition-opacity duration-300 hover:z-30 focus-visible:z-30 focus-visible:scale-[1.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] group-hover/row:opacity-65 hover:!opacity-100 focus-visible:!opacity-100 sm:w-[130px] md:w-[146px] ${focusTiltClass}`}
     >
       <div
         ref={surfaceRef}
-        style={{ willChange: 'transform' }}
         className="relative aspect-[3/4] w-full overflow-hidden rounded-xl border border-white/15 bg-[#131324] shadow-[0_12px_28px_rgba(0,0,0,0.65)] group-hover:border-violet-400/80 group-hover:shadow-[0_20px_42px_rgba(124,58,237,0.45)]"
       >
         <ImageWithFallback
           src={resolvedCover}
-          alt={`Portada de ${entry.title}`}
+          alt={isDuplicate ? '' : `Portada de ${entry.title}`}
           title={entry.title}
           subtitle={entry.categoryLabel}
           hideErrorTitle
           externalLoading={fetchingCatalogCover && !resolvedCover}
-          loading="eager"
-          fetchPriority={priority ? 'high' : 'auto'}
+          loading={isDuplicate ? 'lazy' : 'eager'}
+          fetchPriority={priority ? 'high' : isDuplicate ? 'low' : 'auto'}
           minWidth={100}
           minHeight={100}
         />
@@ -358,11 +351,29 @@ function HeroMarqueeCard({
         </div>
       </div>
 
-      <span className="sr-only">
-        Explorar {entry.title} — {editorialPhrase} ({entry.categoryLabel})
-      </span>
+      {!isDuplicate && (
+        <span className="sr-only">
+          Explorar {entry.title} — {editorialPhrase} ({entry.categoryLabel})
+        </span>
+      )}
     </button>
   );
+});
+
+function resolveHeroEntryCover(
+  entry: MarqueePoolEntry,
+  liveCovers: Record<number, string>,
+  liveCatalogCovers: Record<number, string>
+): string | null {
+  if (entry.kind === 'local') {
+    return (
+      liveCovers[entry.manga.malId] ||
+      (entry.catalogMatch ? liveCatalogCovers[entry.catalogMatch.id] : null) ||
+      entry.manga.cover ||
+      null
+    );
+  }
+  return liveCatalogCovers[entry.catalogItem.id] || null;
 }
 
 export function HeroSection({
@@ -409,10 +420,10 @@ export function HeroSection({
                 <HeroMarqueeCard
                   key={`r1-${entry.key}-${idx}`}
                   entry={entry}
-                  liveCovers={liveCovers}
-                  liveCatalogCovers={liveCatalogCovers}
+                  propCoverUrl={resolveHeroEntryCover(entry, liveCovers, liveCatalogCovers)}
                   tiltDirection="left"
-                  priority={idx < 6}
+                  priority={idx < 4}
+                  isDuplicate={idx >= rowOne.length}
                   onSelectManga={onSelectManga}
                   onSelectCatalogItem={onSelectCatalogItem}
                   onQuickSearch={onQuickSearch}
@@ -427,10 +438,10 @@ export function HeroSection({
                 <HeroMarqueeCard
                   key={`r2-${entry.key}-${idx}`}
                   entry={entry}
-                  liveCovers={liveCovers}
-                  liveCatalogCovers={liveCatalogCovers}
+                  propCoverUrl={resolveHeroEntryCover(entry, liveCovers, liveCatalogCovers)}
                   tiltDirection="right"
-                  priority={idx < 6}
+                  priority={false}
+                  isDuplicate={idx >= rowTwo.length}
                   onSelectManga={onSelectManga}
                   onSelectCatalogItem={onSelectCatalogItem}
                   onQuickSearch={onQuickSearch}
@@ -444,23 +455,23 @@ export function HeroSection({
       {/* Texto principal debajo de los mangas en movimiento */}
       <div className="relative z-20 mx-auto mt-3 max-w-[1720px] px-1.5 text-center sm:mt-6 sm:px-4">
         <motion.h1
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           className="font-display mx-auto w-full text-center text-[clamp(1.38rem,7.1vw,6.15rem)] font-extrabold uppercase leading-[1.01] tracking-[-0.028em] text-white"
         >
           <motion.span
-            initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            transition={{ duration: 0.6, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
             className="block whitespace-nowrap"
           >
             Encuentra tu próximo manga
           </motion.span>
           <motion.span
-            initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            transition={{ duration: 0.65, delay: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="mt-1 block whitespace-nowrap bg-gradient-to-r from-white via-violet-200 to-violet-400 bg-clip-text text-transparent sm:mt-2"
           >
             y consíguelo al mejor precio.

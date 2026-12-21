@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpRight,
@@ -168,7 +168,7 @@ interface CatalogMangaCardProps {
   onOfferDropChange?: (itemId: number, discountPct: number) => void;
 }
 
-function CatalogMangaCard({
+const CatalogMangaCard = memo(function CatalogMangaCard({
   item,
   index,
   region,
@@ -551,7 +551,7 @@ function CatalogMangaCard({
       </div>
     </motion.article>
   );
-}
+});
 
 export function ComparatorSection({
   activeCategory,
@@ -619,6 +619,13 @@ export function ComparatorSection({
       document.removeEventListener('keydown', handleKey);
     };
   }, [genreMenuOpen, editorialMenuOpen]);
+
+  const savedIdSet = useMemo(() => new Set(savedIds), [savedIds]);
+
+  const handleTrackBuyClick = useCallback(
+    (title: string, store = 'Amazon') => onTrackOfferClick(title, store),
+    [onTrackOfferClick]
+  );
 
   const handleOfferDropChange = useCallback((itemId: number, discountPct: number) => {
     setLiveDropsById((prev) =>
@@ -1311,12 +1318,12 @@ export function ComparatorSection({
                 index={idx}
                 region={region}
                 isSaved={getEquivalentSaveIds(`catalog-${item.id}`, 1).some((id) =>
-                  savedIds.includes(id)
+                  savedIdSet.has(id)
                 )}
                 batchCoverUrl={liveCatalogCovers[item.id] || null}
                 onToggleSave={onToggleSaveCatalog}
                 onSelectCatalogManga={onSelectCatalogManga}
-                onTrackBuyClick={(title, store = 'Amazon') => onTrackOfferClick(title, store)}
+                onTrackBuyClick={handleTrackBuyClick}
                 onOfferDropChange={handleOfferDropChange}
               />
             ))}

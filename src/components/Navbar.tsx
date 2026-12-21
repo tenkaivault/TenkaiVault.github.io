@@ -295,29 +295,37 @@ export function Navbar({
 
     lastScrollYRef.current = Math.max(0, window.scrollY || 0);
 
+    let rafId: number | null = null;
     const handleScroll = () => {
-      const currentY = Math.max(0, window.scrollY || 0);
-      if (menuOpen || regionOpen || dropdownOpen || mobileSearchOpen) {
-        setMobileHeaderHidden(false);
-        lastScrollYRef.current = currentY;
-        return;
-      }
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const currentY = Math.max(0, window.scrollY || 0);
+        if (menuOpen || regionOpen || dropdownOpen || mobileSearchOpen) {
+          setMobileHeaderHidden(false);
+          lastScrollYRef.current = currentY;
+          return;
+        }
 
-      const delta = currentY - lastScrollYRef.current;
-      if (currentY <= 56) {
-        setMobileHeaderHidden(false);
-        lastScrollYRef.current = currentY;
-      } else if (delta > 8) {
-        setMobileHeaderHidden(true);
-        lastScrollYRef.current = currentY;
-      } else if (delta < -6) {
-        setMobileHeaderHidden(false);
-        lastScrollYRef.current = currentY;
-      }
+        const delta = currentY - lastScrollYRef.current;
+        if (currentY <= 56) {
+          setMobileHeaderHidden(false);
+          lastScrollYRef.current = currentY;
+        } else if (delta > 8) {
+          setMobileHeaderHidden(true);
+          lastScrollYRef.current = currentY;
+        } else if (delta < -6) {
+          setMobileHeaderHidden(false);
+          lastScrollYRef.current = currentY;
+        }
+      });
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
   }, [isDesktop, menuOpen, regionOpen, dropdownOpen, mobileSearchOpen]);
 
   // Al pulsar "Buscar un manga" en portada o corregir búsqueda, abre y enfoca el buscador
@@ -1003,8 +1011,11 @@ export function Navbar({
             className="flex min-w-0 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
           >
             <img
-              src="/assets/aistudio/logo_tenkai_vault_png_7c621237.png"
+              src="/assets/logo-tenkai-sm.webp"
               alt="Logo Tenkai Vault"
+              width={118}
+              height={128}
+              decoding="async"
               className="h-7 w-auto shrink-0 bg-transparent object-contain sm:h-8 lg:h-9"
             />
             <span className="font-display truncate whitespace-nowrap text-[17px] font-extrabold tracking-tight text-white sm:text-xl">

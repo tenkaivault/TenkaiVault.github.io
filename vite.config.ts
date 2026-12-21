@@ -4,9 +4,13 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ command, mode }) => {
+  const isProdBuild = command === 'build' && mode === 'production';
   return {
     base: '/',
+    define: isProdBuild
+      ? { 'process.env.NODE_ENV': JSON.stringify('production') }
+      : undefined,
     plugins: [
       react(),
       tailwindcss(),
@@ -63,6 +67,12 @@ export default defineConfig(() => {
               if (id.includes('/lucide-react/')) {
                 return 'vendor-icons';
               }
+            }
+            if (id.includes('/src/data/verifiedLivePrices.json')) {
+              return 'data-live-prices';
+            }
+            if (id.includes('/src/data/mangaCatalog.ts') || id.includes('/src/data/mangas.js')) {
+              return 'data-catalog';
             }
             return undefined;
           },

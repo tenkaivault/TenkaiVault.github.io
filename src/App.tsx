@@ -470,27 +470,84 @@ export function App() {
     }
   }, []);
 
-  // Carga inicial de portadas reales del catálogo
+  // Carga inicial de portadas reales del catálogo (agrupada en lotes para evitar decena de re-renders)
   useEffect(() => {
     const controller = new AbortController();
+    const pendingMal: Record<number, string> = {};
+    const pendingCat: Record<number, string> = {};
+    let malFlushTimer: number | null = null;
+    let catFlushTimer: number | null = null;
+
+    const flushMal = () => {
+      malFlushTimer = null;
+      const entries = Object.entries(pendingMal);
+      if (entries.length === 0) return;
+      for (const [k] of entries) delete pendingMal[Number(k)];
+      setLiveCovers((prev) => {
+        let changed = false;
+        let next = prev;
+        for (const [k, url] of entries) {
+          const id = Number(k);
+          if (!prev[id]) {
+            if (!changed) {
+              next = { ...prev };
+              changed = true;
+            }
+            next[id] = url;
+          }
+        }
+        return next;
+      });
+    };
+
+    const flushCat = () => {
+      catFlushTimer = null;
+      const entries = Object.entries(pendingCat);
+      if (entries.length === 0) return;
+      for (const [k] of entries) delete pendingCat[Number(k)];
+      setLiveCatalogCovers((prev) => {
+        let changed = false;
+        let next = prev;
+        for (const [k, url] of entries) {
+          const id = Number(k);
+          if (!prev[id]) {
+            if (!changed) {
+              next = { ...prev };
+              changed = true;
+            }
+            next[id] = url;
+          }
+        }
+        return next;
+      });
+    };
+
     void syncTenraiCovers(
       allMalIds,
       (malId, coverUrl) => {
-        setLiveCovers((prev) => (prev[malId] ? prev : { ...prev, [malId]: coverUrl }));
+        pendingMal[malId] = coverUrl;
+        if (malFlushTimer === null) {
+          malFlushTimer = window.setTimeout(flushMal, 120);
+        }
       },
       controller.signal
     );
     void syncCatalog50Covers(
       MANGA_CATALOG,
       (catalogId, coverUrl) => {
-        setLiveCatalogCovers((prev) =>
-          prev[catalogId] ? prev : { ...prev, [catalogId]: coverUrl }
-        );
+        pendingCat[catalogId] = coverUrl;
+        if (catFlushTimer === null) {
+          catFlushTimer = window.setTimeout(flushCat, 120);
+        }
       },
       controller.signal
     );
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (malFlushTimer !== null) window.clearTimeout(malFlushTimer);
+      if (catFlushTimer !== null) window.clearTimeout(catFlushTimer);
+    };
   }, [allMalIds]);
 
   // Autenticación y carga de Mi Vault + Alertas de stock

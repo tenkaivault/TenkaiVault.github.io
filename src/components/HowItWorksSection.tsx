@@ -29,7 +29,7 @@ export function HowItWorksSection() {
   return (
     <section
       id="como-funciona"
-      className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+      className="cv-auto relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
     >
       <div className="mb-8 max-w-2xl sm:mb-10">
         <p className="text-xs font-semibold uppercase tracking-widest text-violet-400">
