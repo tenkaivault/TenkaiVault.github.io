@@ -52,27 +52,15 @@ export default defineConfig(({ command, mode }) => {
           manualChunks(id) {
             if (id.includes('node_modules')) {
               if (
-                id.includes('/react/') ||
-                id.includes('/react-dom/') ||
-                id.includes('/scheduler/')
+                id.includes('/node_modules/react/') ||
+                id.includes('/node_modules/react-dom/') ||
+                id.includes('/node_modules/scheduler/')
               ) {
                 return 'vendor-react';
               }
-              if (id.includes('/motion/') || id.includes('/framer-motion/')) {
-                return 'vendor-motion';
-              }
-              if (id.includes('/@supabase/')) {
+              if (id.includes('/node_modules/@supabase/')) {
                 return 'vendor-supabase';
               }
-              if (id.includes('/lucide-react/')) {
-                return 'vendor-icons';
-              }
-            }
-            if (id.includes('/src/data/verifiedLivePrices.json')) {
-              return 'data-live-prices';
-            }
-            if (id.includes('/src/data/mangaCatalog.ts') || id.includes('/src/data/mangas.js')) {
-              return 'data-catalog';
             }
             return undefined;
           },
