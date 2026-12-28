@@ -232,7 +232,12 @@ export function MangaDetailView({
   });
 
   const [activeAlert, setActiveAlert] = useState<StockAlertRecord | null>(null);
+  const [mobileTab, setMobileTab] = useState<'prices' | 'info'>('prices');
   const [alertFormOpen, setAlertFormOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileTab('prices');
+  }, [series.seriesId]);
   const [alertEmail, setAlertEmail] = useState(userEmail || '');
   const [alertError, setAlertError] = useState<string | null>(null);
   const [alertSaving, setAlertSaving] = useState(false);
@@ -1011,6 +1016,7 @@ export function MangaDetailView({
       : true;
 
   const handleOpenStockAlertForm = () => {
+    setMobileTab('prices');
     setAlertError(null);
     setAlertEmail((prev) => prev || activeAlert?.email || userEmail || '');
     setAlertFormOpen(true);
@@ -1268,11 +1274,174 @@ export function MangaDetailView({
             initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.42, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-8 rounded-2xl border border-white/12 bg-[#111120] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.65)] sm:p-7"
+            className="space-y-4 rounded-2xl border border-white/12 bg-[#111120] p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.65)] sm:p-6 md:space-y-8 md:p-7"
           >
 
-        {/* 1. CABECERA (HERO DEL MANGA) */}
-        <div className="grid grid-cols-1 gap-5 border-b border-white/10 pb-6 sm:gap-6 sm:pb-7 md:grid-cols-[255px_1fr]">
+        {/* 1A. CABECERA MÓVIL (< md): portada grande centrada con icono guardar + botones apilados + título/tipo debajo + pestañas */}
+        <div className="space-y-4 md:hidden">
+          <div className="mx-auto flex w-full max-w-[300px] flex-col items-center">
+            {/* Portada grande centrada + botón de guardar en la esquina superior derecha */}
+            <div className="relative w-44 sm:w-52">
+              <MangaCoverArt
+                key={`mob-${series.seriesId}-vol-${targetCoverVolume ?? 'serie'}`}
+                manga={activeItem}
+                coverUrl={
+                  volumeCoverResult?.coverUrl ||
+                  (!coverLoading ||
+                  targetCoverVolume === null ||
+                  targetCoverVolume === 1 ||
+                  targetCoverVolume === activeItem.volumeNumber
+                    ? baseSeriesCover || undefined
+                    : undefined)
+                }
+                fallbackUrls={
+                  coverLoading && targetCoverVolume !== null && targetCoverVolume !== 1
+                    ? []
+                    : [
+                        ...(volumeCoverResult?.fallbackUrls || []),
+                        ...(baseSeriesCover ? [baseSeriesCover] : []),
+                        ...(catalogBatchCover ? [catalogBatchCover] : []),
+                        ...(liveVolumesInfo?.coverUrl ? [liveVolumesInfo.coverUrl] : []),
+                      ]
+                }
+                isLoading={coverLoading && targetCoverVolume !== 1}
+                displayVolumeNumber={targetCoverVolume}
+                loading="eager"
+                sizes="md"
+                showBadge={false}
+                className="border border-white/15 shadow-[0_18px_38px_rgba(0,0,0,0.7)]"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onToggleSave({
+                    ...activeItem,
+                    id: currentSaveId,
+                    seriesId: series.seriesId,
+                    seriesTitle: series.seriesTitle,
+                    volumeNumber: effectiveVolumeNumber,
+                    volumeLabel: `Tomo #${effectiveVolumeNumber}`,
+                    title: `${series.seriesTitle} Tomo #${effectiveVolumeNumber}`,
+                    cover: activeDisplayCoverUrl || activeItem.cover,
+                  })
+                }
+                aria-pressed={isSaved}
+                aria-label={isSaved ? 'Quitar de Mi Vault' : 'Guardar en Mi Vault'}
+                className={`absolute right-2.5 top-2.5 z-30 flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                  isSaved
+                    ? 'border-violet-300/75 bg-[#7C3AED]/95 text-white shadow-[0_4px_14px_rgba(124,58,237,0.55)]'
+                    : 'border-white/25 bg-[#0B0B14]/75 text-white/90 hover:border-violet-300/60 hover:bg-[#7C3AED]/70'
+                }`}
+              >
+                <Bookmark
+                  className={`h-4 w-4 ${isSaved ? 'fill-white' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
+            {/* Selector de tomo debajo de la portada (Guardar está en la esquina de la imagen) */}
+            <div className="mt-4 w-full">
+              <VolumePickerButton
+                seriesTitle={series.seriesTitle}
+                selectedVolume={effectiveVolumeNumber}
+                availableVolumes={allAvailableVolumes}
+                loadingVolumes={liveVolumesLoading}
+                onSelectVolume={handleSelectVolumeFromPicker}
+                onRefreshVolumes={() => setRefreshVolumesNonce((n) => n + 1)}
+                getVolumePriceLabel={getVolumePriceLabel}
+                fullWidth
+              />
+            </div>
+
+            {/* Nombre y tipo de manga debajo del selector de tomo */}
+            <div className="mt-4 w-full text-center">
+              <h2 className="font-display text-2xl font-extrabold uppercase leading-tight tracking-tight text-white [text-wrap:balance] sm:text-3xl">
+                {series.seriesTitle}
+                <span className="ml-1.5 text-base font-bold text-violet-300 sm:text-xl">
+                  · {effectiveVolumeLabel}
+                </span>
+              </h2>
+
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+                <span className="rounded-md border border-violet-400/40 bg-[#7C3AED]/25 px-2.5 py-0.5 text-[11px] font-semibold text-violet-100">
+                  {series.genre}
+                </span>
+                <span className="rounded-md border border-violet-400/25 bg-[#7C3AED]/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-200">
+                  {series.subgenre}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-semibold text-gray-200">
+                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" aria-hidden="true" />
+                  <span className="font-mono-nums">{meta.communityScore.toFixed(1)}</span>
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
+                {bestLivePrice ? (
+                  <>
+                    <span className="font-mono-nums text-lg font-extrabold text-emerald-300">
+                      {formatCurrencyPrice(bestLivePrice.price, bestLivePrice.currency)}
+                    </span>
+                    <span className="text-[11px] text-[#B4B9C7]">
+                      en {bestLivePrice.store_name}
+                    </span>
+                    {bestLiveDrop.hasDrop && (
+                      <span className="font-mono-nums rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                        -{bestLiveDrop.discountPct}%
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="font-mono-nums text-xs font-bold text-violet-200">
+                    Ref. {editorialRef.editorial}: ~
+                    {formatCurrencyPrice(editorialRef.price, editorialRef.currency)}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Pestañas estilo app: Precios | Info */}
+          <div
+            role="tablist"
+            aria-label="Secciones de la ficha del manga"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-white/12 bg-[#0B0B14] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === 'prices'}
+              aria-controls="donde-comprar-manga"
+              onClick={() => setMobileTab('prices')}
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                mobileTab === 'prices'
+                  ? 'bg-[#7C3AED] text-white shadow-sm'
+                  : 'text-[#9CA3AF] hover:text-white'
+              }`}
+            >
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Precios</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === 'info'}
+              aria-controls="manga-mobile-info-panel"
+              onClick={() => setMobileTab('info')}
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                mobileTab === 'info'
+                  ? 'bg-[#7C3AED] text-white shadow-sm'
+                  : 'text-[#9CA3AF] hover:text-white'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Info</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 1B. CABECERA ESCRITORIO (>= md) — intacta */}
+        <div className="hidden grid-cols-1 gap-5 border-b border-white/10 pb-6 sm:gap-6 sm:pb-7 md:grid md:grid-cols-[255px_1fr]">
           {/* Portada destacada + Guardar en Mi Vault + Selector de tomo + Paquetes */}
           <div className="mx-auto flex w-full max-w-[300px] flex-col items-center md:relative md:mx-0 md:max-w-none md:items-stretch">
             <div className="w-44 sm:w-48 md:w-full">
@@ -1297,38 +1466,67 @@ export function MangaDetailView({
 
                 return (
                   <>
-                    <MangaCoverArt
-                      key={`${series.seriesId}-vol-${targetCoverVolume ?? 'serie'}`}
-                      manga={activeItem}
-                      coverUrl={
-                        volumeCoverResult?.coverUrl ||
-                        (!coverLoading ||
-                        targetCoverVolume === null ||
-                        targetCoverVolume === 1 ||
-                        targetCoverVolume === activeItem.volumeNumber
-                          ? baseSeriesCover || undefined
-                          : undefined)
-                      }
-                      fallbackUrls={
-                        coverLoading && targetCoverVolume !== null && targetCoverVolume !== 1
-                          ? []
-                          : [
-                              ...(volumeCoverResult?.fallbackUrls || []),
-                              ...(baseSeriesCover ? [baseSeriesCover] : []),
-                              ...(catalogBatchCover ? [catalogBatchCover] : []),
-                              ...(liveVolumesInfo?.coverUrl ? [liveVolumesInfo.coverUrl] : []),
-                            ]
-                      }
-                      isLoading={coverLoading && targetCoverVolume !== 1}
-                      isSeriesFallback={showingCoverFallback}
-                      fallbackMessage={coverFallbackNotice}
-                      displayVolumeNumber={targetCoverVolume}
-                      loading="eager"
-                      fetchPriority="high"
-                      sizes="lg"
-                      showBadge={false}
-                      className="border border-white/15 shadow-[0_18px_40px_rgba(0,0,0,0.7)]"
-                    />
+                    <div className="relative">
+                      <MangaCoverArt
+                        key={`${series.seriesId}-vol-${targetCoverVolume ?? 'serie'}`}
+                        manga={activeItem}
+                        coverUrl={
+                          volumeCoverResult?.coverUrl ||
+                          (!coverLoading ||
+                          targetCoverVolume === null ||
+                          targetCoverVolume === 1 ||
+                          targetCoverVolume === activeItem.volumeNumber
+                            ? baseSeriesCover || undefined
+                            : undefined)
+                        }
+                        fallbackUrls={
+                          coverLoading && targetCoverVolume !== null && targetCoverVolume !== 1
+                            ? []
+                            : [
+                                ...(volumeCoverResult?.fallbackUrls || []),
+                                ...(baseSeriesCover ? [baseSeriesCover] : []),
+                                ...(catalogBatchCover ? [catalogBatchCover] : []),
+                                ...(liveVolumesInfo?.coverUrl ? [liveVolumesInfo.coverUrl] : []),
+                              ]
+                        }
+                        isLoading={coverLoading && targetCoverVolume !== 1}
+                        isSeriesFallback={showingCoverFallback}
+                        fallbackMessage={coverFallbackNotice}
+                        displayVolumeNumber={targetCoverVolume}
+                        loading="eager"
+                        fetchPriority="high"
+                        sizes="lg"
+                        showBadge={false}
+                        className="border border-white/15 shadow-[0_18px_40px_rgba(0,0,0,0.7)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onToggleSave({
+                            ...activeItem,
+                            id: currentSaveId,
+                            seriesId: series.seriesId,
+                            seriesTitle: series.seriesTitle,
+                            volumeNumber: effectiveVolumeNumber,
+                            volumeLabel: `Tomo #${effectiveVolumeNumber}`,
+                            title: `${series.seriesTitle} Tomo #${effectiveVolumeNumber}`,
+                            cover: activeDisplayCoverUrl || activeItem.cover,
+                          })
+                        }
+                        aria-pressed={isSaved}
+                        aria-label={isSaved ? 'Quitar de Mi Vault' : 'Guardar en Mi Vault'}
+                        className={`absolute right-2.5 top-2.5 z-30 flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                          isSaved
+                            ? 'border-violet-300/75 bg-[#7C3AED]/95 text-white shadow-[0_4px_14px_rgba(124,58,237,0.55)]'
+                            : 'border-white/25 bg-[#0B0B14]/75 text-white/90 hover:border-violet-300/60 hover:bg-[#7C3AED]/70'
+                        }`}
+                      >
+                        <Bookmark
+                          className={`h-4 w-4 ${isSaved ? 'fill-white' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </div>
                     {showingCoverFallback && coverFallbackNotice && (
                       <p
                         role="note"
@@ -1342,36 +1540,8 @@ export function MangaDetailView({
               })()}
             </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                onToggleSave({
-                  ...activeItem,
-                  id: currentSaveId,
-                  seriesId: series.seriesId,
-                  seriesTitle: series.seriesTitle,
-                  volumeNumber: effectiveVolumeNumber,
-                  volumeLabel: `Tomo #${effectiveVolumeNumber}`,
-                  title: `${series.seriesTitle} Tomo #${effectiveVolumeNumber}`,
-                  cover: activeDisplayCoverUrl || activeItem.cover,
-                })
-              }
-              aria-pressed={isSaved}
-              className={`mt-3.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] md:min-h-[42px] ${
-                isSaved
-                  ? 'border-violet-400/50 bg-[#7C3AED]/25 text-white'
-                  : 'border-white/15 bg-white/5 text-gray-200 hover:border-violet-400/50 hover:text-white'
-              }`}
-            >
-              <Bookmark
-                className={`h-4 w-4 ${isSaved ? 'fill-violet-300 text-violet-300' : ''}`}
-                aria-hidden="true"
-              />
-              <span>{isSaved ? 'Guardado en Mi Vault' : 'Guardar en mi Vault'}</span>
-            </button>
-
-            {/* Selector de tomos debajo de Guardar en mi Vault (ventana abre arriba al lado de la portada en escritorio) */}
-            <div className="mt-2.5 w-full">
+            {/* Selector de tomos debajo de la portada (Guardar está en la esquina de la imagen) */}
+            <div className="mt-3.5 w-full">
               <VolumePickerButton
                 seriesTitle={series.seriesTitle}
                 selectedVolume={effectiveVolumeNumber}
@@ -1692,11 +1862,140 @@ export function MangaDetailView({
           </div>
         </div>
 
+        {/* 2B. PANEL "INFO" EXCLUSIVO PARA MÓVIL (< md) */}
+        <div
+          id="manga-mobile-info-panel"
+          role="tabpanel"
+          className={`${mobileTab === 'info' ? 'space-y-4' : 'hidden'} md:hidden`}
+        >
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-md border border-violet-400/25 bg-[#7C3AED]/10 px-2 py-0.5 text-[11px] font-medium text-violet-200">
+                {series.subgenre}
+              </span>
+              <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-gray-300">
+                {meta.totalVolumesLabel}
+              </span>
+              {resolvedReleaseYear && (
+                <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-gray-300">
+                  {resolvedReleaseYear}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#9CA3AF]">{series.japaneseTitle}</p>
+          </div>
+
+          <div>
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-violet-300">
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sinopsis del manga</span>
+            </h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-gray-200">
+              {displaySynopsis}
+            </p>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-[#0B0B14]/75 p-3.5">
+            <div>
+              <dt className="text-[10.5px] uppercase tracking-wider text-[#B4B9C7]">Mangaka</dt>
+              <dd className="mt-0.5 text-xs font-bold text-white">
+                {activeItem.author || liveVolumesInfo?.author || series.author}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10.5px] uppercase tracking-wider text-[#B4B9C7]">Editorial</dt>
+              <dd className="mt-0.5 text-xs font-bold text-white">{activeEdition.editorial}</dd>
+            </div>
+            <div>
+              <dt className="text-[10.5px] uppercase tracking-wider text-[#B4B9C7]">Formato</dt>
+              <dd className="mt-0.5 text-xs font-bold text-white">{activeEdition.editionName}</dd>
+            </div>
+            <div>
+              <dt className="text-[10.5px] uppercase tracking-wider text-[#B4B9C7]">Páginas</dt>
+              <dd className="mt-0.5 text-xs font-bold text-white">{activeItem.pages} págs.</dd>
+            </div>
+          </dl>
+
+          {packEditions.length > 0 ? (
+            <div className="space-y-1.5 rounded-xl border border-amber-400/25 bg-[#16142A]/90 p-3">
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                <Package className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Paquetes disponibles ({packEditions.length})</span>
+              </span>
+              {packEditions.map((pack) => {
+                const active = activeEdition.editionName === pack.editionName;
+                return (
+                  <button
+                    key={`mob-pack-${pack.editionName}`}
+                    type="button"
+                    onClick={() => {
+                      handleSelectPackEdition(pack.editionName);
+                      setMobileTab('prices');
+                    }}
+                    aria-pressed={active}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-all ${
+                      active
+                        ? 'border-amber-400/75 bg-amber-500/20 text-white'
+                        : 'border-white/10 bg-[#0B0B14]/70 text-gray-200 hover:border-amber-400/45'
+                    }`}
+                  >
+                    <span className="min-w-0 truncate font-semibold">{pack.editionName}</span>
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        active ? 'bg-amber-400/25 text-amber-200' : 'text-violet-300'
+                      }`}
+                    >
+                      {active ? 'Activo' : 'Ver precios'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#151428]/75 px-3 py-2.5 text-left">
+              <Package className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold leading-snug text-gray-300">
+                  No tenemos pack de inicio registrado
+                </p>
+                <p className="text-[10px] text-[#9CA3AF]">Disponible en tomos individuales</p>
+              </div>
+            </div>
+          )}
+
+          <div className="rounded-xl border border-violet-400/30 bg-gradient-to-br from-[#7C3AED]/15 via-[#181433] to-[#0E0E1C] p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-violet-300">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Por dónde empezar</span>
+            </p>
+            <p className="mt-1.5 text-sm leading-relaxed text-gray-100">{meta.starterGuide}</p>
+          </div>
+
+          {!hasAnyStock && (
+            <button
+              type="button"
+              onClick={handleOpenStockAlertForm}
+              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-3 py-2 text-xs font-semibold text-white hover:bg-[#6D28D9]"
+            >
+              {activeAlert ? (
+                <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {activeAlert ? 'Alerta de stock activa' : 'Recibir alerta de stock'}
+              </span>
+            </button>
+          )}
+        </div>
+
         {/* 3. MÓDULO "DÓNDE COMPRAR" (FÍSICO, DIGITAL Y ALERTA DE STOCK) */}
         <div
           id="donde-comprar-manga"
           ref={alertSectionRef}
-          className="scroll-mt-24 space-y-4 border-t border-white/10 pt-6"
+          className={`${
+            mobileTab === 'prices' ? 'block' : 'hidden'
+          } scroll-mt-24 space-y-4 md:block md:border-t md:border-white/10 md:pt-6`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1732,12 +2031,12 @@ export function MangaDetailView({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <button
                 type="button"
                 onClick={() => setGroundedRefreshNonce((n) => n + 1)}
                 disabled={groundedLoading}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-gray-200 transition-colors hover:border-violet-400/50 hover:bg-[#7C3AED]/20 hover:text-white disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-gray-200 transition-colors hover:border-violet-400/50 hover:bg-[#7C3AED]/20 hover:text-white disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] sm:min-h-[38px] sm:flex-none"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 text-violet-300 ${groundedLoading ? 'animate-spin' : ''}`}

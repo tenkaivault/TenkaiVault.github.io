@@ -602,6 +602,131 @@ export async function fetchMangaPricesBySeriesIds(
   return result;
 }
 
+export interface FeaturedPriceDrop {
+  record: MangaPriceRecord;
+  discountPct: number;
+  matchesPreferredRegion: boolean;
+}
+
+function collectUniqueBestDrops(
+  rows: MangaPriceRecord[],
+  preferredRegion: PriceRegion
+): { deals: FeaturedPriceDrop[]; hasRegionMatches: boolean } {
+  const regionDrops = new Map<string, FeaturedPriceDrop>();
+  const otherDrops = new Map<string, FeaturedPriceDrop>();
+
+  for (const row of rows) {
+    if (!row || row.in_stock === false || !row.previous_price || row.previous_price <= row.price) {
+      continue;
+    }
+    const drop = calculatePriceDrop(row.price, row.previous_price);
+    if (!drop.hasDrop || drop.discountPct < 5) continue;
+
+    const dedupeKey = (row.series_id || row.manga_slug || '').toLowerCase().trim();
+    if (!dedupeKey) continue;
+
+    const isPreferred = row.region === preferredRegion;
+    const bucket = isPreferred ? regionDrops : otherDrops;
+    const existing = bucket.get(dedupeKey);
+
+    if (
+      !existing ||
+      drop.discountPct > existing.discountPct ||
+      (drop.discountPct === existing.discountPct && row.price < existing.record.price)
+    ) {
+      bucket.set(dedupeKey, {
+        record: row,
+        discountPct: drop.discountPct,
+        matchesPreferredRegion: isPreferred,
+      });
+    }
+  }
+
+  const hasRegionMatches = regionDrops.size > 0;
+  const chosenMap = new Map<string, FeaturedPriceDrop>();
+
+  for (const [k, v] of regionDrops.entries()) chosenMap.set(k, v);
+  for (const [k, v] of otherDrops.entries()) {
+    if (!chosenMap.has(k)) chosenMap.set(k, v);
+  }
+
+  const deals = Array.from(chosenMap.values()).sort((a, b) => {
+    if (a.matchesPreferredRegion !== b.matchesPreferredRegion) {
+      return a.matchesPreferredRegion ? -1 : 1;
+    }
+    if (b.discountPct !== a.discountPct) return b.discountPct - a.discountPct;
+    return a.record.price - b.record.price;
+  });
+
+  return { deals, hasRegionMatches };
+}
+
+/**
+ * Devuelve instantáneamente las mejores bajadas de precio en stock desde el índice verificado local.
+ */
+export function getVerifiedPriceDropsSnapshot(
+  preferredRegion: PriceRegion
+): { deals: FeaturedPriceDrop[]; hasRegionMatches: boolean } {
+  const uniqueRows = new Map<string, MangaPriceRecord>();
+  for (const list of getVerifiedLiveIndex().values()) {
+    for (const row of list) {
+      uniqueRows.set(row.id, row);
+    }
+  }
+  return collectUniqueBestDrops(Array.from(uniqueRows.values()), preferredRegion);
+}
+
+/**
+ * Combina el índice verificado local con las últimas bajadas reales en `manga_prices` de Supabase.
+ */
+export async function fetchFeaturedPriceDrops(
+  preferredRegion: PriceRegion,
+  signal?: AbortSignal
+): Promise<{ deals: FeaturedPriceDrop[]; hasRegionMatches: boolean }> {
+  const pool = new Map<string, MangaPriceRecord>();
+  for (const list of getVerifiedLiveIndex().values()) {
+    for (const row of list) {
+      pool.set(row.id, row);
+    }
+  }
+
+  if (isSupabaseConfigured && supabaseConfig.url) {
+    try {
+      const params = new URLSearchParams({
+        select: '*',
+        previous_price: 'not.is.null',
+        limit: '160',
+      });
+      const res = await fetch(`${supabaseConfig.url}/rest/v1/manga_prices?${params.toString()}`, {
+        headers: getSupabaseRestHeaders(),
+        signal,
+      });
+      if (res.ok) {
+        const data = (await res.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+        if (Array.isArray(data)) {
+          for (const raw of data) {
+            const normalized = normalizePriceRow(raw);
+            if (normalized) {
+              const sig = `${normalized.series_id}::${normalized.volume ?? 'null'}::${normalized.store_id}::${normalized.medium}::${normalized.region}`;
+              // Priorizar fila fresca de Supabase sobre el snapshot local
+              for (const [k, existing] of pool.entries()) {
+                const existingSig = `${existing.series_id}::${existing.volume ?? 'null'}::${existing.store_id}::${existing.medium}::${existing.region}`;
+                if (existingSig === sig) pool.delete(k);
+              }
+              pool.set(normalized.id, normalized);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      // Mantener snapshot verificado en silencio si falla la red
+    }
+  }
+
+  return collectUniqueBestDrops(Array.from(pool.values()), preferredRegion);
+}
+
 /**
  * Filtra localmente precios cacheados de una serie para un tomo concreto (o `null` para serie/pack).
  */

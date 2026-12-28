@@ -41,6 +41,7 @@ jobs:
           VITE_GOOGLE_PLAY_CAMREF: ${{ vars.VITE_GOOGLE_PLAY_CAMREF || secrets.VITE_GOOGLE_PLAY_CAMREF }}
           VITE_GOOGLE_PLAY_TAG: ${{ vars.VITE_GOOGLE_PLAY_TAG || secrets.VITE_GOOGLE_PLAY_TAG }}
           VITE_MANGAMART_TAG: ${{ vars.VITE_MANGAMART_TAG || secrets.VITE_MANGAMART_TAG }}
+          SITE_URL: ${{ vars.SITE_URL || secrets.SITE_URL }}
         run: npm run build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

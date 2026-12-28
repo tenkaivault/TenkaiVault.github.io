@@ -14,25 +14,43 @@
     <meta name="theme-color" content="#0B0B14" />
     <link rel="icon" type="image/png" href="/assets/logo-tenkai-sm.png" />
     <link rel="preload" as="image" type="image/webp" href="/assets/logo-tenkai-sm.webp" />
+    <meta name="robots" content="index, follow" />
     <meta
       name="description"
       content="Compara precios reales de tomos de manga en español (Shōnen, Deportes, Comedia romántica y Seinen) entre librerías verificadas en ES y USD."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tenkai Vault" />
+    <meta property="og:locale" content="es_ES" />
     <meta property="og:title" content="Tenkai Vault — Comparador y Catálogo de Manga en Español" />
     <meta
       property="og:description"
-      content="Compara ediciones oficiales, tomos exactos y disponibilidad en librerías verificadas en ES y USD."
+      content="Compara ediciones oficiales, tomos exactos y disponibilidad en librerías verificadas en ES (€) y USD ($)."
     />
     <meta property="og:image" content="/assets/tenkai_og_banner.jpg" />
+    <meta property="og:image:alt" content="Tenkai Vault — Comparador y catálogo de manga en español" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Tenkai Vault — Comparador de Manga" />
+    <meta name="twitter:title" content="Tenkai Vault — Comparador de Manga en Español" />
     <meta
       name="twitter:description"
-      content="Encuentra tu tomo exacto y compara precios reales en librerías verificadas en ES y USD."
+      content="Encuentra tu tomo exacto y compara precios reales físico vs digital en librerías verificadas en ES (€) y USD ($)."
     />
     <meta name="twitter:image" content="/assets/tenkai_og_banner.jpg" />
+    <meta name="twitter:image:alt" content="Tenkai Vault — Comparador de manga en español" />
     <title>Tenkai Vault — Comparador y Catálogo de Manga en Español</title>
+    <script>
+      try {
+        var canonicalUrl = window.location.origin + window.location.pathname;
+        var link = document.createElement('link');
+        link.rel = 'canonical';
+        link.href = canonicalUrl;
+        document.head.appendChild(link);
+        var ogUrl = document.createElement('meta');
+        ogUrl.setAttribute('property', 'og:url');
+        ogUrl.setAttribute('content', canonicalUrl);
+        document.head.appendChild(ogUrl);
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://s4.anilist.co" crossorigin />
@@ -48,9 +66,21 @@
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "Tenkai Vault",
-        "description": "Plataforma en español para buscar y comparar precios de tomos de manga en tiendas oficiales en ES y USD.",
+        "description": "Plataforma en español para buscar y comparar precios de tomos de manga físicos y digitales en tiendas oficiales en ES (€) y USD ($).",
         "applicationCategory": "ShoppingApplication",
-        "inLanguage": "es"
+        "operatingSystem": "All",
+        "inLanguage": "es",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR"
+        },
+        "featureList": [
+          "Comparador de precios de manga físico y digital",
+          "Precios actualizados en España (EUR) y USD",
+          "Bóveda personal sincronizada en la nube (Mi Vault)",
+          "Alertas de stock y disponibilidad por tomo"
+        ]
       }
     </script>
   </head>

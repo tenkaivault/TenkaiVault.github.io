@@ -58,7 +58,7 @@ function calculateDaysSince(isoOrDate: string | null | undefined): number | null
 
 function formatDaysAgoLabel(daysAgo: number | null): string {
   if (daysAgo === null) return 'verificado recientemente';
-  if (daysAgo === 0) return 'verificado hace 0 días';
+  if (daysAgo === 0) return 'verificado hoy';
   if (daysAgo === 1) return 'verificado hace 1 día';
   return `verificado hace ${daysAgo} días`;
 }

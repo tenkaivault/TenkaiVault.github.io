@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Layers,
   RefreshCw,
   Search,
   X,
@@ -169,95 +168,106 @@ export function VolumePickerButton({
       ref={containerRef}
       className={`${wrapperPositionClass} ${fullWidth ? 'w-full' : 'inline-flex max-w-full flex-wrap items-center gap-1.5'}`}
     >
-      {fullWidth ? (
-        <div className="flex w-full items-center gap-1.5 rounded-xl border border-violet-400/40 bg-gradient-to-b from-[#1B1738] to-[#110F22] p-1 shadow-[0_10px_28px_rgba(124,58,237,0.24)]">
-          <button
-            type="button"
-            disabled={prevVol === null}
-            onClick={() => prevVol !== null && onSelectVolume(prevVol)}
-            aria-label="Tomo anterior"
-            title={prevVol !== null ? `Ir al Tomo #${prevVol}` : 'Primer tomo'}
-            className="inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.05] text-gray-200 transition-all hover:border-violet-400/50 hover:bg-[#7C3AED]/30 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-expanded={open}
-            aria-haspopup="dialog"
-            onClick={() => setOpen((prev) => !prev)}
-            className="group/picker flex min-h-[40px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#7C3AED] via-[#8B5CF6] to-[#9333EA] px-2.5 py-2 text-xs font-bold text-white shadow-[0_4px_16px_rgba(124,58,237,0.45)] ring-1 ring-inset ring-white/20 transition-all hover:brightness-110 hover:shadow-[0_6px_20px_rgba(147,51,234,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <Layers className="h-3.5 w-3.5 shrink-0 text-violet-100" aria-hidden="true" />
-            <span className="truncate">Seleccionar tomo</span>
-            <span className="font-mono-nums shrink-0 rounded-md bg-black/30 px-1.5 py-0.5 text-[11px] font-extrabold text-white ring-1 ring-white/15">
-              #{selectedVolume}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={nextVol === null}
-            onClick={() => nextVol !== null && onSelectVolume(nextVol)}
-            aria-label="Siguiente tomo"
-            title={nextVol !== null ? `Ir al Tomo #${nextVol}` : 'Último tomo listado'}
-            className="inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.05] text-gray-200 transition-all hover:border-violet-400/50 hover:bg-[#7C3AED]/30 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      ) : (
-        <div className="inline-flex max-w-full items-center gap-1 rounded-xl border border-violet-400/45 bg-gradient-to-b from-[#1A1636] to-[#121024] p-1 shadow-[0_8px_24px_rgba(124,58,237,0.2)]">
-          <button
-            type="button"
-            disabled={prevVol === null}
-            onClick={() => prevVol !== null && onSelectVolume(prevVol)}
-            aria-label="Tomo anterior"
-            title={prevVol !== null ? `Ir al Tomo #${prevVol}` : 'Primer tomo'}
-            className="inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-[#7C3AED]/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] sm:h-9"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-expanded={open}
-            aria-haspopup="dialog"
-            onClick={() => setOpen((prev) => !prev)}
-            className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-gradient-to-r from-[#7C3AED] to-[#9333EA] px-3 py-1.5 text-xs font-semibold text-white shadow-[0_0_16px_rgba(124,58,237,0.4)] ring-1 ring-inset ring-white/15 transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:min-h-[36px] ${
-              compact ? 'sm:px-3' : 'sm:px-4 sm:text-[13px]'
+      {(() => {
+        const selectedPriceLabel = getVolumePriceLabel?.(selectedVolume) || null;
+        const totalVolumes = normalizedVolumes.length;
+        const progressRatio =
+          totalVolumes > 1 && currentIdx >= 0
+            ? Math.min(1, Math.max(0.06, (currentIdx + 1) / totalVolumes))
+            : 1;
+        return (
+          <div
+            className={`group/bar relative flex items-center gap-1.5 overflow-hidden rounded-2xl border p-1.5 transition-all duration-200 ${
+              fullWidth ? 'w-full' : 'inline-flex max-w-full'
+            } ${
+              open
+                ? 'border-violet-400/70 bg-[#141229] shadow-[0_12px_32px_rgba(124,58,237,0.3)]'
+                : 'border-white/12 bg-[#11101F] shadow-[0_8px_24px_rgba(0,0,0,0.42)] hover:border-violet-400/45'
             }`}
           >
-            <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">
-              Seleccionar tomo · <strong>#{selectedVolume}</strong>
-            </span>
-            <span className="hidden rounded bg-black/25 px-1.5 py-0.5 text-[10px] font-bold text-violet-100 sm:inline">
-              {loadingVolumes ? '...' : `${normalizedVolumes.length} disp.`}
-            </span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
-                open ? 'rotate-180' : ''
+            {/* Botón principal con badge numérico y lectura clara */}
+            <button
+              ref={triggerRef}
+              type="button"
+              aria-expanded={open}
+              aria-haspopup="dialog"
+              onClick={() => setOpen((prev) => !prev)}
+              className={`relative flex min-h-[42px] min-w-0 flex-1 items-center justify-between gap-2.5 rounded-xl px-2 py-1 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                compact ? 'sm:min-h-[38px]' : 'sm:min-h-[40px]'
               }`}
-              aria-hidden="true"
-            />
-          </button>
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span className="font-mono-nums flex h-8 min-w-[36px] shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8B5CF6] to-[#6D28D9] px-2 text-xs font-extrabold tracking-tight text-white shadow-[0_4px_12px_rgba(124,58,237,0.45)] transition-transform duration-200 group-hover/bar:scale-[1.03]">
+                  #{selectedVolume}
+                </span>
+                <span className="min-w-0">
+                  <span className="flex items-baseline gap-1.5 text-xs font-bold leading-tight text-white">
+                    <span className="truncate">Tomo {selectedVolume}</span>
+                    {!loadingVolumes && totalVolumes > 1 && (
+                      <span className="font-mono-nums shrink-0 text-[10px] font-medium text-[#9CA3AF]">
+                        / {totalVolumes}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] leading-tight text-[#A6ADC8]">
+                    {selectedPriceLabel ? (
+                      <span className="font-mono-nums font-semibold text-emerald-300">
+                        {selectedPriceLabel}
+                      </span>
+                    ) : (
+                      <span>{loadingVolumes ? 'Cargando tomos...' : 'Elegir tomo'}</span>
+                    )}
+                  </span>
+                </span>
+              </span>
 
-          <button
-            type="button"
-            disabled={nextVol === null}
-            onClick={() => nextVol !== null && onSelectVolume(nextVol)}
-            aria-label="Siguiente tomo"
-            title={nextVol !== null ? `Ir al Tomo #${nextVol}` : 'Último tomo listado'}
-            className="inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-[#7C3AED]/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] sm:h-9"
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-violet-300 transition-transform duration-200 ${
+                  open ? 'rotate-180 text-white' : 'group-hover/bar:text-white'
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {/* Par de botones circulares compacto */}
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                disabled={prevVol === null}
+                onClick={() => prevVol !== null && onSelectVolume(prevVol)}
+                aria-label="Tomo anterior"
+                title={prevVol !== null ? `Ir al Tomo #${prevVol}` : 'Primer tomo'}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-gray-200 transition-colors hover:border-violet-400/50 hover:bg-[#7C3AED]/20 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={nextVol === null}
+                onClick={() => nextVol !== null && onSelectVolume(nextVol)}
+                aria-label="Siguiente tomo"
+                title={nextVol !== null ? `Ir al Tomo #${nextVol}` : 'Último tomo listado'}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-gray-200 transition-colors hover:border-violet-400/50 hover:bg-[#7C3AED]/20 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Línea fina de progreso de lectura/colección en el borde inferior */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.06]"
+            >
+              <motion.span
+                initial={false}
+                animate={{ scaleX: progressRatio }}
+                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                className="block h-full w-full origin-left bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#10B981]"
+              />
+            </span>
+          </div>
+        );
+      })()}
 
       <AnimatePresence>
         {open && (

@@ -3,6 +3,7 @@ import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from 'luci
 import type { CatalogFilterCategory } from './components/ComparatorSection';
 import { ComparatorSection } from './components/ComparatorSection';
 import { BetaBanner } from './components/BetaBanner';
+import { DealsSpotlightSection } from './components/DealsSpotlightSection';
 import { Footer, LegalTopic } from './components/Footer';
 import { GuidesSection } from './components/GuidesSection';
 import { HeroSection } from './components/HeroSection';
@@ -1033,6 +1034,10 @@ export function App() {
               ? 'guias'
               : 'comparativas';
 
+      if (targetId === 'como-funciona' || targetId === 'guias') {
+        window.dispatchEvent(new CustomEvent('tenkai:expand-section', { detail: targetId }));
+      }
+
       window.setTimeout(() => {
         document
           .getElementById(targetId)
@@ -1508,6 +1513,12 @@ export function App() {
             />
 
             <StatsBar />
+
+            <DealsSpotlightSection
+              region={region}
+              liveCatalogCovers={liveCatalogCovers}
+              onSelectCatalogManga={handleSelectCatalogManga}
+            />
 
             <HowItWorksSection />
 

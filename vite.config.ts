@@ -38,6 +38,23 @@ export default defineConfig(({ command, mode }) => {
               fs.writeFileSync(nojekyll, '');
             }
           }
+          const rawSiteUrl = (process.env.SITE_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '');
+          if (rawSiteUrl && /^https?:\/\//i.test(rawSiteUrl) && !rawSiteUrl.includes('MY_APP_URL')) {
+            const safeLoc = rawSiteUrl
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')
+              .replace(/"/g, '&quot;')
+              .replace(/'/g, '&apos;');
+            const today = new Date().toISOString().slice(0, 10);
+            const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${safeLoc}/</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`;
+            fs.writeFileSync(path.resolve(distDir, 'sitemap.xml'), sitemap, 'utf8');
+            fs.writeFileSync(
+              path.resolve(distDir, 'robots.txt'),
+              `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${rawSiteUrl}/sitemap.xml\n`,
+              'utf8'
+            );
+          }
         },
       },
     ],
