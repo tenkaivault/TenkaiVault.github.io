@@ -736,8 +736,10 @@ export function ComparatorSection({
     return scoredEntries.map((e) => e.item);
   }, [activeCategory, activeEditorial, searchQuery, bestDealsOnly, liveDropsById]);
 
+  const INITIAL_VISIBLE_COUNT = 4;
+
   const displayedItems = useMemo(
-    () => (showAllMangas ? filteredItems : filteredItems.slice(0, 5)),
+    () => (showAllMangas ? filteredItems : filteredItems.slice(0, INITIAL_VISIBLE_COUNT)),
     [showAllMangas, filteredItems]
   );
 
@@ -751,7 +753,7 @@ export function ComparatorSection({
     return () => controller.abort();
   }, [displayedItems]);
 
-  const hasMore = filteredItems.length > 5;
+  const hasMore = filteredItems.length > INITIAL_VISIBLE_COUNT;
   const hasActiveFilters =
     activeCategory !== 'Todos' ||
     activeEditorial !== 'Todas' ||
@@ -1310,7 +1312,7 @@ export function ComparatorSection({
         </motion.div>
       ) : (
         <>
-          <div className="relative z-0 grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
+          <div className="relative z-0 grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
             {displayedItems.map((item, idx) => (
               <CatalogMangaCard
                 key={item.id}
@@ -1345,7 +1347,7 @@ export function ComparatorSection({
               >
                 <span>Ver más mangas</span>
                 <span className="font-mono-nums text-xs text-violet-200">
-                  ({filteredItems.length - 5} más)
+                  ({filteredItems.length - INITIAL_VISIBLE_COUNT} más)
                 </span>
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </button>
