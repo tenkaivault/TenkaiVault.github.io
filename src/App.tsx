@@ -70,6 +70,7 @@ import {
   mergeCatalogWithSeriesGroups,
   resolveSeriesGroupByKey,
 } from './lib/catalogAdapter';
+import { trackSearch, trackStoreClick, trackVaultSave } from './lib/analytics';
 import {
   groupCatalogBySeries,
   normalizeText,
@@ -885,21 +886,25 @@ export function App() {
     [allSeriesGroups, handleOpenSeriesDetail]
   );
 
-  const handleSubmitSearch = useCallback((queryText: string) => {
-    const clean = queryText.trim();
-    if (!clean) return;
-    setAppRoute({ kind: 'home' });
-    setDetailState(null);
-    setSearchQuery(clean);
-    setSubmittedSearch(clean);
-    setRecentSearches(addRecentSearch(clean));
-    navigateHash(`#/buscar/${encodeURIComponent(clean)}`, 'push');
-    window.setTimeout(() => {
-      document
-        .getElementById('resultados-busqueda')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  }, []);
+  const handleSubmitSearch = useCallback(
+    (queryText: string) => {
+      const clean = queryText.trim();
+      if (!clean) return;
+      trackSearch({ searchTerm: clean, region, source: 'header' });
+      setAppRoute({ kind: 'home' });
+      setDetailState(null);
+      setSearchQuery(clean);
+      setSubmittedSearch(clean);
+      setRecentSearches(addRecentSearch(clean));
+      navigateHash(`#/buscar/${encodeURIComponent(clean)}`, 'push');
+      window.setTimeout(() => {
+        document
+          .getElementById('resultados-busqueda')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    },
+    [region]
+  );
 
   const handleSelectSuggestion = useCallback(
     (seriesTitle: string) => {
@@ -912,6 +917,7 @@ export function App() {
 
       if (target) {
         const displayLabel = reqVol ? `${seriesTitle} ${reqVol}` : seriesTitle;
+        trackSearch({ searchTerm: displayLabel, region, source: 'suggestion' });
         setSearchQuery(displayLabel);
         setSubmittedSearch(displayLabel);
         setRecentSearches(addRecentSearch(displayLabel));
@@ -925,7 +931,7 @@ export function App() {
 
       handleSubmitSearch(seriesTitle);
     },
-    [allSeriesGroups, handleOpenSeriesDetail, handleSubmitSearch, searchQuery]
+    [allSeriesGroups, handleOpenSeriesDetail, handleSubmitSearch, region, searchQuery]
   );
 
   const handleClearSearch = useCallback(() => {
@@ -1076,6 +1082,13 @@ export function App() {
         if (targetRemoveId) {
           await removeMangaFromVault({ userId: user.id, mangaId: targetRemoveId });
           setSavedRecords((prev) => prev.filter((r) => r.manga_id !== targetRemoveId));
+          trackVaultSave({
+            action: 'remove',
+            mangaId: payload.mangaId,
+            mangaTitle: payload.mangaTitle,
+            region,
+            source: 'toggle',
+          });
           showToast(`"${payload.mangaTitle}" eliminado de Mi Vault.`);
         } else {
           const created = (await saveMangaToVault({
@@ -1085,6 +1098,13 @@ export function App() {
             coverUrl: payload.coverUrl,
             region,
           })) as SavedMangaRecord;
+          trackVaultSave({
+            action: 'add',
+            mangaId: payload.mangaId,
+            mangaTitle: payload.mangaTitle,
+            region,
+            source: 'toggle',
+          });
           setSavedRecords((prev) => [
             created,
             ...prev.filter((r) => r.manga_id !== payload.mangaId),
@@ -1205,8 +1225,17 @@ export function App() {
       if (!user) return;
       console.debug('[Tenkai Vault][UI] handleRemoveSaved:', { mangaId, userId: user.id });
       try {
+        const existingTitle =
+          savedRecords.find((r) => r.manga_id === mangaId)?.manga_title || mangaId;
         await removeMangaFromVault({ userId: user.id, mangaId });
         setSavedRecords((prev) => prev.filter((r) => r.manga_id !== mangaId));
+        trackVaultSave({
+          action: 'remove',
+          mangaId,
+          mangaTitle: existingTitle,
+          region,
+          source: 'drawer',
+        });
         showToast('Manga eliminado de Mi Vault.');
       } catch (err) {
         const errCode = (err as { code?: string })?.code;
@@ -1226,7 +1255,7 @@ export function App() {
         );
       }
     },
-    [openAuthView, showToast, user]
+    [openAuthView, region, savedRecords, showToast, user]
   );
 
   const handleRenewSaved = useCallback(
@@ -1282,9 +1311,10 @@ export function App() {
 
   const handleTrackOfferClick = useCallback(
     (mangaTitle: string, store: string) => {
+      trackStoreClick({ mangaTitle, storeName: store, region });
       showToast(`Abriendo ${mangaTitle} en ${store}...`);
     },
-    [showToast]
+    [region, showToast]
   );
 
   if (appRoute.kind === 'admin') {

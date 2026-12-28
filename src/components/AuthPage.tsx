@@ -15,6 +15,7 @@ import {
   supabaseConfig,
   updateUserPassword,
 } from '../lib/supabase.js';
+import { trackLogin, trackSignUp } from '../lib/analytics';
 import { UserProfile } from '../types/manga';
 
 interface GoogleCredentialResponse {
@@ -258,6 +259,11 @@ export function AuthPage({
                   nonce: googleRawNonceRef.current,
                 });
                 if (!cancelled && user) {
+                  if (mode === 'register') {
+                    trackSignUp({ method: 'google', isDemo: user.isDemo });
+                  } else {
+                    trackLogin({ method: 'google', isDemo: user.isDemo });
+                  }
                   onAuthSuccessRef.current(user);
                 }
               } catch (err) {
@@ -409,6 +415,7 @@ export function AuthPage({
           password,
         });
         if (result.needsEmailConfirmation) {
+          trackSignUp({ method: 'email', needsEmailConfirmation: true, isDemo: false });
           setShowResendConfirmation(true);
           setInfoMsg(
             'Cuenta creada. Revisa tu bandeja de correo para confirmar el enlace y luego inicia sesión.'
@@ -416,6 +423,11 @@ export function AuthPage({
           setSubmitting(false);
           return;
         }
+        trackSignUp({
+          method: 'email',
+          needsEmailConfirmation: false,
+          isDemo: result.user?.isDemo,
+        });
         onAuthSuccess(result.user);
       } else {
         const loggedUser = await signInUser({
@@ -423,6 +435,7 @@ export function AuthPage({
           password,
         });
         if (loggedUser) {
+          trackLogin({ method: 'email', isDemo: loggedUser.isDemo });
           onAuthSuccess(loggedUser);
         }
       }
@@ -451,6 +464,11 @@ export function AuthPage({
         return;
       }
       if (!result.redirected && result.user) {
+        if (mode === 'register') {
+          trackSignUp({ method: 'google', isDemo: result.user.isDemo });
+        } else {
+          trackLogin({ method: 'google', isDemo: result.user.isDemo });
+        }
         onAuthSuccess(result.user);
       }
     } catch (err) {

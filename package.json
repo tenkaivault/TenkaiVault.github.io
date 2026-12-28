@@ -11,6 +11,7 @@
     "clean": "rm -rf dist server.js",
     "sync:prices": "tsx scripts/load-current-prices.ts",
     "sync:amazon": "tsx scripts/load-current-prices.ts --amazon-only",
+    "sync:gemini": "tsx scripts/sync-gemini-prices.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

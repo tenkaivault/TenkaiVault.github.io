@@ -1,0 +1,68 @@
+name: Sync Gemini Grounded Prices to Supabase
+
+on:
+  schedule:
+    # Ejecución automática diaria a las 08:00 UTC (ES en EUR y LATAM en USD)
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: 'Regiones separadas por coma (ES, LATAM, MX)'
+        required: false
+        default: 'ES,LATAM'
+      limit:
+        description: 'Cantidad de mangas por lote'
+        required: false
+        default: '15'
+      offset:
+        description: 'Índice inicial en el catálogo (0, 15, 30...)'
+        required: false
+        default: '0'
+      volume:
+        description: 'Número de tomo a consultar'
+        required: false
+        default: '1'
+      series:
+        description: 'Filtrar una serie concreta (opcional, ej. one-piece)'
+        required: false
+        default: ''
+      force:
+        description: 'Ignorar caché de 7 días y consultar de nuevo'
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  sync-gemini-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync prices with Gemini Google Search to Supabase
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          REGIONS="${{ github.event.inputs.regions || 'ES,LATAM' }}"
+          LIMIT="${{ github.event.inputs.limit || '15' }}"
+          OFFSET="${{ github.event.inputs.offset || '0' }}"
+          VOLUME="${{ github.event.inputs.volume || '1' }}"
+          ARGS="--regions=${REGIONS} --limit=${LIMIT} --offset=${OFFSET} --volume=${VOLUME}"
+          if [ -n "${{ github.event.inputs.series }}" ]; then
+            ARGS="${ARGS} --series=${{ github.event.inputs.series }}"
+          fi
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            ARGS="${ARGS} --force"
+          fi
+          npx tsx scripts/sync-gemini-prices.ts ${ARGS}

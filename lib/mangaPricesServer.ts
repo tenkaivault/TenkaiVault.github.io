@@ -43,6 +43,7 @@ export interface GroundedMangaPricesResponse {
   checkedAt: string;
   cached: boolean;
   staleFallback?: boolean;
+  persistedToSupabase?: boolean;
   warning?: string;
   model: string;
   error?: string;
@@ -415,9 +416,20 @@ async function readPricesFromSupabaseDb(input: {
   }
 }
 
-async function persistPricesToSupabaseDb(records: GroundedServerPriceRecord[]): Promise<void> {
+async function persistPricesToSupabaseDb(
+  records: GroundedServerPriceRecord[]
+): Promise<{ persisted: boolean; count: number; error?: string }> {
   const cfg = getSupabaseServerConfig();
-  if (!cfg || !cfg.serviceRoleKey || records.length === 0) return;
+  if (!cfg || !cfg.serviceRoleKey) {
+    return {
+      persisted: false,
+      count: 0,
+      error: 'SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY no configuradas en servidor.',
+    };
+  }
+  if (records.length === 0) {
+    return { persisted: false, count: 0 };
+  }
 
   try {
     const rows = records.map((r) => ({
@@ -438,7 +450,7 @@ async function persistPricesToSupabaseDb(records: GroundedServerPriceRecord[]): 
       verified_at: r.verified_at,
     }));
 
-    await fetch(
+    const res = await fetch(
       `${cfg.url}/rest/v1/manga_prices?on_conflict=series_id,volume,store_id,medium,region`,
       {
         method: 'POST',
@@ -451,8 +463,19 @@ async function persistPricesToSupabaseDb(records: GroundedServerPriceRecord[]): 
         body: JSON.stringify(rows),
       }
     );
-  } catch {
-    // Nunca fallar la respuesta si el guardado opcional en Supabase tiene un error transitorio
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      const summary = `HTTP ${res.status}${errText ? `: ${errText.slice(0, 180)}` : ''}`;
+      console.warn('[Tenkai Vault][Gemini Prices] Error al guardar en Supabase:', summary);
+      return { persisted: false, count: 0, error: summary };
+    }
+
+    return { persisted: true, count: rows.length };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Error de red al guardar en Supabase.';
+    console.warn('[Tenkai Vault][Gemini Prices] Excepción al guardar en Supabase:', message);
+    return { persisted: false, count: 0, error: message };
   }
 }
 
@@ -834,46 +857,63 @@ FORMATO JSON EXACTO:
   ]
 }`;
 
+      const amazonTargetName =
+        region === 'ES'
+          ? 'Amazon España (amazon.es)'
+          : region === 'MX'
+            ? 'Amazon México (amazon.com.mx)'
+            : 'Amazon (amazon.com)';
+
       const userPrompt = `Busca precios actualizados hoy en Google para comprar:
 ${targetDesc}
 Región objetivo: ${spec.label} (${spec.currency}).
-Prioriza las tiendas físicas (${spec.stores
-        .filter((s) => s.medium === 'physical')
+PRIORIDAD 1: Busca explícitamente el precio actual y la URL directa del tomo en ${amazonTargetName}.
+PRIORIDAD 2: Busca en el resto de tiendas físicas (${spec.stores
+        .filter((s) => s.medium === 'physical' && !s.id.startsWith('amazon'))
         .map((s) => s.name)
         .join(', ')}) y también incluye edición digital (Kindle, Google Play Libros) si tiene precio confirmado en Google Search.`;
 
-      const response = await generateWithRetry(() =>
-        ai.models.generateContent({
+      const interaction = await generateWithRetry(() =>
+        ai.interactions.create({
           model: 'gemini-4-hydrogen',
-          contents: userPrompt,
-          config: {
-            systemInstruction,
-            tools: [{ googleSearch: {} }],
-          },
+          input: userPrompt,
+          system_instruction: systemInstruction,
+          tools: [{ type: 'google_search' }],
+          store: false,
         })
       );
 
       const checkedAt = new Date().toISOString();
-      const groundingMetadata = response.candidates?.[0]?.groundingMetadata;
-      const rawChunks = groundingMetadata?.groundingChunks ?? [];
       const sources: GroundedPriceSource[] = [];
       const seenSourceUrls = new Set<string>();
 
-      for (const chunk of rawChunks) {
-        const uri = sanitizePublicHttpUrl(chunk?.web?.uri);
-        if (!uri || seenSourceUrls.has(uri)) continue;
-        seenSourceUrls.add(uri);
-        sources.push({
-          title:
-            typeof chunk?.web?.title === 'string' && chunk.web.title.trim()
-              ? chunk.web.title.trim().slice(0, 120)
-              : new URL(uri).hostname,
-          url: uri,
-        });
-        if (sources.length >= 8) break;
+      for (const step of interaction.steps ?? []) {
+        if (step.type === 'model_output') {
+          for (const block of step.content ?? []) {
+            if (block.type === 'text') {
+              for (const ann of block.annotations ?? []) {
+                if (ann.type === 'url_citation' && ann.url) {
+                  const uri = sanitizePublicHttpUrl(ann.url);
+                  if (!uri || seenSourceUrls.has(uri)) continue;
+                  seenSourceUrls.add(uri);
+                  sources.push({
+                    title:
+                      typeof ann.title === 'string' && ann.title.trim()
+                        ? ann.title.trim().slice(0, 120)
+                        : new URL(uri).hostname,
+                    url: uri,
+                  });
+                  if (sources.length >= 10) break;
+                }
+              }
+            }
+            if (sources.length >= 10) break;
+          }
+        }
+        if (sources.length >= 10) break;
       }
 
-      const parsed = parseJsonResponse(response.text || '');
+      const parsed = parseJsonResponse(interaction.output_text || '');
       const rawOffers = Array.isArray(parsed?.offers) ? parsed.offers : [];
 
       const dedupedByStore = new Map<string, GroundedServerPriceRecord>();
@@ -961,7 +1001,11 @@ Prioriza las tiendas físicas (${spec.stores
 
       if (prices.length > 0) {
         writeCache(aliasKeys, payload);
-        await persistPricesToSupabaseDb(prices);
+        const persistResult = await persistPricesToSupabaseDb(prices);
+        payload.persistedToSupabase = persistResult.persisted;
+        if (!persistResult.persisted && persistResult.error) {
+          payload.warning = `Precios encontrados, pero no se guardaron en Supabase: ${persistResult.error}`;
+        }
       }
 
       return { status: 200, body: payload };
