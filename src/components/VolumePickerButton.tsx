@@ -192,12 +192,12 @@ export function VolumePickerButton({
               aria-expanded={open}
               aria-haspopup="dialog"
               onClick={() => setOpen((prev) => !prev)}
-              className={`relative flex min-h-[42px] min-w-0 flex-1 items-center justify-between gap-2.5 rounded-xl px-2 py-1 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
-                compact ? 'sm:min-h-[38px]' : 'sm:min-h-[40px]'
+              className={`relative flex min-h-[42px] min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                compact ? 'sm:min-h-[38px]' : 'sm:min-h-[42px]'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2.5">
-                <span className="font-mono-nums flex h-8 min-w-[36px] shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8B5CF6] to-[#6D28D9] px-2 text-xs font-extrabold tracking-tight text-white shadow-[0_4px_12px_rgba(124,58,237,0.45)] transition-transform duration-200 group-hover/bar:scale-[1.03]">
+                <span className="font-mono-nums flex h-8 min-w-[34px] shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8B5CF6] to-[#6D28D9] px-2 text-xs font-extrabold tracking-tight text-white shadow-[0_4px_12px_rgba(124,58,237,0.45)] transition-transform duration-200 group-hover/bar:scale-[1.03]">
                   #{selectedVolume}
                 </span>
                 <span className="min-w-0">
@@ -209,7 +209,7 @@ export function VolumePickerButton({
                       </span>
                     )}
                   </span>
-                  <span className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] leading-tight text-[#A6ADC8]">
+                  <span className="mt-0.5 flex items-center gap-1 truncate text-[10.5px] leading-tight text-[#A6ADC8]">
                     {selectedPriceLabel ? (
                       <span className="font-mono-nums font-semibold text-emerald-300">
                         {selectedPriceLabel}

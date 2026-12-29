@@ -1279,9 +1279,9 @@ export function MangaDetailView({
 
         {/* 1A. CABECERA MÓVIL (< md): portada grande centrada con icono guardar + botones apilados + título/tipo debajo + pestañas */}
         <div className="space-y-4 md:hidden">
-          <div className="mx-auto flex w-full max-w-[300px] flex-col items-center">
+          <div className="flex w-full flex-col items-center">
             {/* Portada grande centrada + botón de guardar en la esquina superior derecha */}
-            <div className="relative w-44 sm:w-52">
+            <div className="relative w-full max-w-[280px] sm:max-w-[310px]">
               <MangaCoverArt
                 key={`mob-${series.seriesId}-vol-${targetCoverVolume ?? 'serie'}`}
                 manga={activeItem}
@@ -1340,8 +1340,8 @@ export function MangaDetailView({
               </button>
             </div>
 
-            {/* Selector de tomo debajo de la portada (Guardar está en la esquina de la imagen) */}
-            <div className="mt-4 w-full">
+            {/* Selector de tomo exactamente al mismo ancho que la portada */}
+            <div className="mt-3 w-full max-w-[280px] sm:max-w-[310px]">
               <VolumePickerButton
                 seriesTitle={series.seriesTitle}
                 selectedVolume={effectiveVolumeNumber}
@@ -1354,11 +1354,11 @@ export function MangaDetailView({
               />
             </div>
 
-            {/* Nombre y tipo de manga debajo del selector de tomo */}
-            <div className="mt-4 w-full text-center">
-              <h2 className="font-display text-2xl font-extrabold uppercase leading-tight tracking-tight text-white [text-wrap:balance] sm:text-3xl">
-                {series.seriesTitle}
-                <span className="ml-1.5 text-base font-bold text-violet-300 sm:text-xl">
+            {/* Nombre y tipo de manga usando todo el ancho de la primera línea */}
+            <div className="mt-4 w-full px-1 text-center">
+              <h2 className="font-display text-[22px] font-extrabold uppercase leading-[1.12] tracking-tight text-white sm:text-3xl">
+                {series.seriesTitle}{' '}
+                <span className="whitespace-nowrap text-[17px] font-bold text-violet-300 sm:text-xl">
                   · {effectiveVolumeLabel}
                 </span>
               </h2>
